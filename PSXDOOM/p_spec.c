@@ -860,7 +860,7 @@ void P_UpdateSpecials (void)//L80026F60()
 	{
 		if (buttonlist[i].btimer > 0)
 		{
-			buttonlist[i].btimer -= vblsinframe[consoleplayer];
+			buttonlist[i].btimer -= vblsinframe[0];   /* [consoleplayer] differed between linked consoles */
 
 			if (buttonlist[i].btimer <= 0)
 			{

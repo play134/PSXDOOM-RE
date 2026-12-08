@@ -362,8 +362,10 @@ int MiniLoop(void(*start)(void), void(*stop)(int), int(*ticker)(void), void(*dra
 	int		exit;
 	int		buttons;
 
+#if !NET_TOLERANT
 	if (netgame != gt_single)
 		Sync_Data_Transmission();
+#endif
 
 	gameaction = ga_nothing;
 	gamevbls = 0;
@@ -375,6 +377,12 @@ int MiniLoop(void(*start)(void), void(*stop)(int), int(*ticker)(void), void(*dra
 	/* setup (cache graphics, etc) */
 	/* */
 	start();
+
+#if NET_TOLERANT
+	/* barrier after start() so level loading time on each console does not count as lag */
+	if (netgame != gt_single)
+		Sync_Data_Transmission();
+#endif
 
 	drawsync1 = 0;
 	drawsync2 = VSync(-1);
@@ -446,6 +454,11 @@ int MiniLoop(void(*start)(void), void(*stop)(int), int(*ticker)(void), void(*dra
 
 		gamevbls = gametic;
 	}
+
+#if NET_TOLERANT
+	if (netgame != gt_single)
+		Net_LoopEnd();
+#endif
 
 	stop(exit);
 

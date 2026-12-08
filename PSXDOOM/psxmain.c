@@ -22,6 +22,9 @@
 
 #include "doomdef.h"
 #include "r_local.h"
+#if NET_TOLERANT
+#include "psxnet.h"
+#endif
 
 DRAWENV	draw[2];					/* draw environment */      //800A8E90, 800A8EEC
 DISPENV disp[2];					/* display environment*/    //800a8f48, 800A8F5C
@@ -100,6 +103,10 @@ void PSX_INIT(void)//L80032804()
     //__asm__("nop");
     ExitCriticalSection();
 
+#if NET_TOLERANT
+    /* interrupt driven SIO1 driver + tolerant protocol (psxnet.c) */
+    NET_Init();
+#else
     /* Initialize link cable communications */
     {
         /* attacth the SIO driver to the kernel */
@@ -122,6 +129,7 @@ void PSX_INIT(void)//L80032804()
         /* set comminucation rate */
         CombSetBPS(38400);
     }
+#endif
 
     DrawRender();
     DrawRender();
@@ -568,6 +576,134 @@ unsigned int ActualConfiguration[8] = { PAD_TRIANGLE, PAD_CIRCLE, PAD_CROSS, PAD
 unsigned int DefaultConfiguration[8] = { PAD_TRIANGLE, PAD_CIRCLE, PAD_CROSS, PAD_SQUARE, PAD_L1, PAD_R1, PAD_L2, PAD_R2 };	//80073C5C
 unsigned int NewConfiguration[8];//0x80078120
 
+#if NET_TOLERANT
+
+static int net_loop_error;
+
+static int Link_Cancel(void)
+{
+    return (PadRead(0) & PAD_SELECT) != 0;
+}
+
+void Link_Conection(void)
+{
+    nu8 my[NET_BLOBSIZE], peer[NET_BLOBSIZE];
+    unsigned int cfg;
+    int player;
+
+    cfg = Get_CfgCode(ActualConfiguration);
+    my[0] = (nu8)starttype;
+    my[1] = (nu8)startskill;
+    my[2] = (nu8)startmap;
+    my[3] = 0;
+    my[4] = (nu8)(cfg >> 24);
+    my[5] = (nu8)(cfg >> 16);
+    my[6] = (nu8)(cfg >> 8);
+    my[7] = (nu8)cfg;
+
+    if (NET_Connect(Link_Cancel, my, peer, &player) != NET_OK)
+    {
+        cancel_link = true;
+        return;
+    }
+
+    consoleplayer = player;
+    cfg = ((unsigned int)peer[4] << 24) | ((unsigned int)peer[5] << 16) |
+          ((unsigned int)peer[6] << 8) | peer[7];
+
+    if (consoleplayer == 0)
+    {
+        BT_DATA[0] = (buttons_t *)ActualConfiguration;
+        BT_DATA[1] = (buttons_t *)Get_CfgByCode(cfg);
+    }
+    else
+    {
+        /* player 0 decides game type, skill and map */
+        starttype = peer[0];
+        startskill = peer[1];
+        startmap = peer[2];
+        BT_DATA[1] = (buttons_t *)ActualConfiguration;
+        BT_DATA[0] = (buttons_t *)Get_CfgByCode(cfg);
+    }
+    net_loop_error = false;
+    cancel_link = false;
+}
+
+static unsigned char Net_Checksum(void)
+{
+    unsigned int h = 0;
+    int i;
+
+    for (i = 0; i < MAXPLAYERS; i++)
+    {
+        if (players[i].mo)
+            h ^= (players[i].mo->x * (i + 1)) ^ (players[i].mo->y << (i + 1));
+    }
+    return (unsigned char)(h ^ (h >> 8) ^ (h >> 16) ^ (h >> 24));
+}
+
+boolean Update_Conection(void)
+{
+    netinput_t local, in[MAXPLAYERS];
+    int vbls, result;
+    long side;
+
+    local.buttons = (nu16)ticbuttons[consoleplayer];
+    vbls = vblsinframe[consoleplayer];
+    if (vbls > 8)
+        vbls = 8;   /* a stall must not turn into a jump in game time */
+    local.vbls = (nu8)vbls;
+
+    result = NET_Frame(&local, Net_Checksum(), in);
+    if (result == NET_OK)
+    {
+        ticbuttons[0] = in[0].buttons;
+        ticbuttons[1] = in[1].buttons;
+        vblsinframe[0] = in[0].vbls;
+        vblsinframe[1] = in[1].vbls;
+        return false;
+    }
+
+    /* timeout, desync or the peer aborted: tell it and restart the level */
+    NET_EndLoop(1);
+    net_loop_error = true;
+
+    DrawSync(0);
+    side = drawside ^ 1;
+    MoveImage(&disp[drawside].disp, disp[side].disp.x, disp[side].disp.y);
+    NextTextureCacheIdx();
+    TextureCache(&neterrpic);
+    DrawImage(neterrpic.vtpage, palette[16], 84, 109, neterrpic.vramx, neterrpic.vramy, neterrpic.w, neterrpic.h);
+    UpdateDrawOTag();
+    DrawRender();
+
+    ticbuttons[0] = ticbuttons[1] = 0;
+    oldticbuttons[0] = oldticbuttons[1] = 0;
+    return true;
+}
+
+void Net_LoopEnd(void)
+{
+    if (!net_loop_error)
+        NET_EndLoop(0);
+    net_loop_error = false;
+}
+
+void Sync_Data_Transmission(void)
+{
+    NET_BeginLoop();
+}
+
+void Sync_Read_Write(void)
+{
+}
+
+#else /* !NET_TOLERANT */
+
+void Net_LoopEnd(void)
+{
+}
+
 void Link_Conection(void)//L800345A0()
 {
 	/* The following lines enclosed by square brackets are necessary for the current PSYQ SDK libcomb.lib */
@@ -795,6 +931,8 @@ void Sync_Read_Write (void) //L80034B1C()
 	} while( true );
 }
 
+#endif /* NET_TOLERANT */
+
 void UpdateDrawOTag(void)//80034C60
 {
 	if(sys_ot[0] != sys_ot[1])
@@ -821,11 +959,15 @@ unsigned int Get_CfgCode(unsigned int *cfgdata)//L80034CAC
     unsigned int *tmpcfg;
 	int i, j, cfgcode;
 
-	tmpcfg = TempConfiguration;
 	cfgcode = 0;
 
 	for(i = 0; i < 8; i++, cfgdata++)
 	{
+		/* Search the fixed default table from the start for every button. The decompiled
+		   code kept walking TempConfiguration from where the previous search stopped, so
+		   the default layout encoded as 0x11111110 and the peer decoded most buttons as
+		   CIRCLE: each console then simulated different actions -> desync / level restart. */
+		tmpcfg = DefaultConfiguration;
 		for(j = 0; j < 8; j++, tmpcfg++)
 		{
 			if (*cfgdata == *tmpcfg)
@@ -854,12 +996,12 @@ unsigned int *Get_CfgByCode(unsigned int cfgcode)//L80034D0C
 	unsigned int *newcfg;
 	unsigned int i, code;
 
-	tmpcfg = TempConfiguration;
+	tmpcfg = DefaultConfiguration;
 	newcfg = NewConfiguration;
 
 	for(i = 0; i < 8; i++)
 	{
-        code = (cfgcode >> (i << 2)) & 0xF;
+        code = (cfgcode >> (i << 2)) & 0x7;
         *newcfg++ = *(tmpcfg + code);
 	}
 
