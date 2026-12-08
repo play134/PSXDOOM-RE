@@ -15,7 +15,22 @@ O link cable original é um lockstep puro: a cada frame os dois consoles trocam 
 - **Épocas** em cada troca de tela (fase → intermission → fase): pacotes atrasados da tela anterior são descartados.
 - **Detecção de desync** assíncrona e timeout de 15 s com aviso ao outro console.
 
-Detalhes do protocolo, testes e bugs encontrados: **[NETCODE.md](NETCODE.md)**.
+## Protocolo
+
+```
+frame := A5 5A  type  len  payload[len]  crc16(type,len,payload)   ; CRC-CCITT, init FFFF, big endian
+
+HELLO (1)  nonce:4 ts:2 echo_ts:2 held:1 flags:1 blob:8
+START (2)  p1_nonce:4 delay:1
+TICS  (3)  session:1 epoch:1 ack:2 first:2 count:1 cs_frame:2 cs:1 cs_valid:1 { buttons:2 vbls:1 } * count
+ABORT (4)  session:1 epoch:1
+```
+
+* **Handshake**: os dois mandam HELLO a cada 4 vblanks com um nonce aleatório. O menor nonce vira player 0. O eco de timestamp (descontando `held`) mede o RTT. Quando o player 0 sabe que o outro já o ouviu, escolhe `D` e manda START, que repete até ver um TICS do player 1. O `blob` leva tipo de jogo, dificuldade, mapa e configuração de botões, como no original.
+* **TICS**: `ack` = quantos frames do peer já recebi, em sequência. O pacote leva os inputs `[ack_do_peer, loc_next)`, no máximo 24. Sai um pacote por frame; durante um stall, reenvia a cada 2 vblanks. Cerca de 20 a 40 bytes por frame, folgado a 38400 baud.
+* **Época**: a cada `MiniLoop`, `epoch++` e o frame volta a 0. Os primeiros `D` frames têm input nulo nos dois lados. Ao sair do loop, o console continua alimentando o peer com os inputs da época anterior até ele também mudar de época.
+* `session` = XOR dos nonces; descarta pacotes de uma conexão anterior.
+
 
 | Arquivo | Função |
 | --- | --- |
