@@ -75,7 +75,7 @@ pip install pyserial
 python netbridge.py --serial COM3 --baud 117647 --server SERVIDOR:51134
 ```
 
-- **Console real**: adaptador USB-serial de **3,3 V**. PS1 TX→RX, RX→TX, GND, e RTS do adaptador → CTS do PS1. Em adaptador FTDI, ajuste o *latency timer* para 1 ms.
+- **Console real**: adaptador USB-serial de **3,3 V**. PS1 TX→RX, RX→TX, GND.
 - **Emulador** ([PCSX-Redux](https://github.com/grumpycoders/pcsx-redux)): ative o SIO1 como servidor TCP em modo Raw e troque `--serial COM3 --baud 117647` por `--tcp-connect 127.0.0.1:PORTA`.
 - Ligação direta sem servidor: um lado usa `--peer IP:PORTA`, o outro só `--udp-bind 0.0.0.0:PORTA`.
 
