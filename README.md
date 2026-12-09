@@ -43,6 +43,12 @@ ABORT (4)  session:1 epoch:1
 | `tools/build_all.ps1` | Compila, gera o CD e recompila se as LBAs mudarem |
 | `tools/extract_disc.py` | Extrai os arquivos do seu CD para `PSXDOOM/GAME/CD/` |
 
+## Download
+
+Baixe o patcher em **[Releases](https://github.com/play134/PSXDOOM-RE/releases)** e arraste o `.cue` do seu CD (SLUS-00077) para cima do `PSXDOOM-NET-patcher.exe`. Ele confere o CD, troca o executável pela versão netplay e remonta o CD numa pasta nova, sem alterar o original. O pacote não contém arquivos do jogo.
+
+Para gerar um release: compile com `tools/build_all.ps1`, rode `python release/make_release.py vX.Y`, faça o commit de `release/` e envie a tag `vX.Y`. O GitHub monta o `.exe` e publica.
+
 ## Compilar
 
 Você precisa do **seu próprio CD** do PSX Doom (SLUS-00077). Nenhum arquivo do jogo é distribuído aqui.
