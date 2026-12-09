@@ -1,0 +1,8 @@
+{
+ "title": "PSXDOOM-NET",
+ "disc": "Doom (USA), SLUS-00077, formato Redump (.bin/.cue)",
+ "boot": "SLUS_000.77",
+ "replaced": "PSXDOOM/ABIN/PSXDOOM.EXE",
+ "xml": "PSXDOOMCD.xml",
+ "out_folder": "Doom (USA) (PSXDOOM-NET)"
+}

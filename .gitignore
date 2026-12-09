@@ -9,6 +9,7 @@ PSXDOOM/GAME/*.exe
 *.LMP
 *.RAW
 *.md
+!README.md
 
 # --- Saida de build ---
 PSXDOOM/obj/
